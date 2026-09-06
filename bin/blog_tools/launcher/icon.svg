@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="paper" x2="0.3" y2="1">
+      <stop stop-color="#fff3de"/>
+      <stop offset="1" stop-color="#f8c899"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0.3" x2="0.62" y2="1">
+      <stop stop-color="#ce6244"/>
+      <stop offset=".56" stop-color="#ac422e"/>
+      <stop offset="1" stop-color="#7f281f"/>
+    </linearGradient>
+    <path id="nib" fill-rule="evenodd" d="M282 713l77-279 191-98 136 136-98 191-279 77 159-159a51 51 0 1 0-27-27ZM577 308l57-57q26-26 52 0l85 85q26 26 0 52l-57 57Z"/>
+  </defs>
+  <rect x="102" y="108" width="820" height="820" rx="185" fill="#422318" opacity=".14"/>
+  <rect x="102" y="102" width="820" height="820" rx="185" fill="url(#ink)"/>
+  <rect x="107" y="107" width="810" height="810" rx="181" stroke="#fff3de" stroke-width="5" fill="none" opacity=".27"/>
+  <use href="#nib" fill="#6a211c" transform="translate(0,13)" opacity=".52"/>
+  <use href="#nib" fill="url(#paper)"/>
+  <path d="M277 750Q267 779 240 780q-21 0-8-17 14-17 45-13" fill="#ffdda8"/>
+</svg>

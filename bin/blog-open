@@ -1,0 +1,74 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "json"
+require "net/http"
+require "optparse"
+require_relative "blog_tools/access"
+
+launcher = File.realpath(__FILE__)
+Dir.chdir(File.expand_path("..", File.dirname(launcher)))
+port = 4020
+browser = true
+parser = OptionParser.new do |p|
+  p.banner = "bin/blog-open [--no-browser] [--port 4020]"
+  p.on("--no-browser", "只启动或检查服务") { browser = false }
+  p.on("--port NUMBER", Integer) { |value| port = value }
+end
+abort parser.to_s unless parser.parse(ARGV).empty? && (1024..65_535).cover?(port)
+
+# Bypass system and shell HTTP proxies, even when they intercept loopback traffic.
+def available?(port)
+  http = Net::HTTP.new("127.0.0.1", port, nil)
+  http.open_timeout = http.read_timeout = 2
+  http.max_retries = 0
+  response = http.get("/api/health")
+  data = JSON.parse(response.body) if response.code == "200"
+  return data["instance"] if data.is_a?(Hash) && data["app"] == "yujianli-writing-desk" &&
+                            data["version"] == Blog::Access::VERSION && Blog::Access.local?(data["instance"])
+
+  abort "端口 #{port} 已被其他服务或旧版写作台占用。请先停止它，再打开写作台。"
+rescue Errno::ECONNREFUSED
+  false
+rescue IOError, SystemCallError, JSON::ParserError, Net::HTTPBadResponse, Timeout::Error
+  abort "无法确认端口 #{port} 上的服务属于此项目。请检查该端口后重试。"
+end
+
+def start_server(port)
+  logs = File.expand_path("~/Library/Logs/写作台")
+  FileUtils.mkdir_p(logs, mode: 0o700)
+  abort "写作台日志目录无效。" if File.symlink?(logs) || File.stat(logs).uid != Process.euid
+  File.chmod(0o700, logs)
+  path = File.join(logs, "server-#{port}.log")
+  child = File.open(path, File::WRONLY | File::CREAT | File::APPEND | File::NOFOLLOW, 0o600) do |log|
+    abort "写作台日志文件无效。" unless log.stat.file? && log.stat.nlink == 1 && log.stat.uid == Process.euid
+    log.chmod(0o600)
+    Process.spawn(RbConfig.ruby, "bin/blog", "serve", "--port", port.to_s,
+                  pgroup: true, in: File::NULL, out: log, err: log)
+  end
+  200.times do
+    sleep 0.15
+    instance = available?(port)
+    return instance if instance
+    break if Process.waitpid(child, Process::WNOHANG)
+  end
+  abort "写作台未能启动。请在项目目录运行 bundle install 检查依赖。\n日志位于 #{path}"
+end
+
+begin
+  # Concurrent double-clicks should all wait for a single server to come up.
+  instance = File.open(launcher) do |file|
+    file.flock(File::LOCK_EX)
+    available?(port) || start_server(port)
+  end
+  url = "http://127.0.0.1:#{port}/"
+  puts url
+  if browser
+    url += "#unlock=" + Blog::Access.issue(instance)
+    opened = system("/usr/bin/open", "-a", "Google Chrome", url, err: File::NULL) || system("/usr/bin/open", url, err: File::NULL)
+    abort "未能打开浏览器。请重新打开写作台。" unless opened
+  end
+rescue SystemCallError => e
+  abort "无法启动写作台。#{e.message}"
+end

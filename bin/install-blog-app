@@ -1,0 +1,96 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "shellwords"
+require "tmpdir"
+
+abort "此启动器仅供 macOS 使用。" unless RUBY_PLATFORM.include?("darwin")
+abort "用法：bin/install-blog-app [应用程序目录]" if ARGV.length > 1
+destination = File.expand_path(ARGV.first || "~/Applications")
+root = File.realpath(File.join(__dir__, ".."))
+Dir.chdir(root)
+app = File.join(destination, "写作台.app")
+bundle_id = "cn.liyujian.writing-desk"
+launcher = File.join(root, "bin/blog-open")
+
+abort "请安装 Ruby 3.3 和 Bundler，再运行安装程序。" if RUBY_VERSION.split(".").first(2) != %w[3 3]
+abort "请先在项目目录运行 bundle install，再安装写作台。" unless
+  system(RbConfig.ruby, "-rbundler/setup", "-rjekyll", "-rwebrick", "-e", "exit")
+
+# Finder does not inherit the terminal PATH. Prefer Homebrew's stable link
+# so a Ruby patch update does not break the application.
+ruby_dir = File.dirname(RbConfig.ruby)
+stable = ruby_dir.sub(%r{/Cellar/ruby@3\.3/[^/]+/bin\z}, "/opt/ruby@3.3/bin")
+ruby_dir = stable if File.executable?(File.join(stable, "ruby"))
+node_dir = ENV.fetch("PATH", "").split(":").find { |dir| dir.start_with?("/") && File.executable?(File.join(dir, "node")) }
+path = [ruby_dir, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin", node_dir].compact.uniq.join(":")
+
+executable = <<~SH
+  #!/bin/zsh -f
+  export PATH=#{Shellwords.escape(path)}
+  export LANG=en_US.UTF-8
+  desk=#{Shellwords.escape(launcher)}
+  if [[ ! -x "$desk" ]]; then
+    message="项目已移动，请在新位置重新安装写作台。"
+  elif message=$("$desk" 2>&1); then
+    exit 0
+  fi
+  /usr/bin/osascript - "$message" <<'ALERT'
+  on run argv
+    display alert "无法打开写作台" message (item 1 of argv) as warning
+  end run
+  ALERT
+  exit 1
+SH
+
+info = <<~XML
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0"><dict>
+    <key>CFBundleIdentifier</key><string>#{bundle_id}</string>
+    <key>CFBundleName</key><string>写作台</string>
+    <key>CFBundleDisplayName</key><string>写作台</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleExecutable</key><string>WritingDesk</string>
+    <key>CFBundleIconFile</key><string>writer.icns</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>2.0</string>
+    <key>LSUIElement</key><true/>
+  </dict></plist>
+XML
+
+begin
+  FileUtils.mkdir_p(destination)
+  Dir.mktmpdir(".writing-desk-", destination) do |tmp|
+    staging = File.join(tmp, "写作台.app")
+    contents = File.join(staging, "Contents")
+    FileUtils.mkdir_p(File.join(contents, "MacOS"))
+    FileUtils.mkdir_p(File.join(contents, "Resources"))
+    FileUtils.cp("bin/blog_tools/launcher/writer.icns", File.join(contents, "Resources"))
+    File.write(File.join(contents, "Info.plist"), info)
+    program = File.join(contents, "MacOS/WritingDesk")
+    File.write(program, executable)
+    File.chmod(0o755, program)
+
+    # Never remove or replace an unrelated app. Keep the old copy until
+    # the fully assembled bundle has safely taken its place.
+    if File.exist?(app) || File.symlink?(app)
+      old = File.join(app, "Contents/Info.plist")
+      unless !File.symlink?(app) && File.file?(old) && File.read(old).include?("<string>#{bundle_id}</string>")
+        abort "目标位置已有其他应用或链接，未覆盖 #{app}"
+      end
+      backup = File.join(tmp, "previous.app")
+      File.rename(app, backup)
+    end
+    begin
+      File.rename(staging, app)
+    rescue SystemCallError
+      File.rename(backup, app) if backup
+      raise
+    end
+  end
+  puts "已安装 #{app}。双击图标或在聚焦搜索中输入「写作台」即可打开。"
+rescue SystemCallError => e
+  abort "安装失败。#{e.message}"
+end

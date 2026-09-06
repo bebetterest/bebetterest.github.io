@@ -1,0 +1,67 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+Dir.chdir(File.expand_path("..", __dir__))
+ENV["BUNDLE_GEMFILE"] = File.expand_path("Gemfile")
+require "bundler/setup" unless %w[new list -h --help].include?(ARGV.first)
+require "optparse"
+require_relative "blog_tools/posts"
+
+options = {}
+parser = OptionParser.new do |p|
+  p.banner = <<~HELP
+    本地写作 · 所有操作都不会提交、推送或部署
+    bin/blog [serve] [文件] [--port 4020]         启动写作台
+    bin/blog new "标题" [--slug name] [--date YYYY-MM-DD]
+    bin/blog list [--json]                       列出草稿和文章
+    bin/blog check [文件]                        临时构建并检查，可指定草稿
+    bin/blog ready _drafts/YYYY-MM-DD-name.md    检查并移入本地 _posts/
+  HELP
+  p.on("--slug SLUG") { |value| options[:slug] = value }
+  p.on("--date DATE") { |value| options[:date] = value }
+  p.on("--port PORT", Integer) { |value| options[:port] = value }
+  p.on("--json") { options[:json] = true }
+  p.on("-h", "--help") { puts p; exit }
+end
+
+begin
+  # Bundler may re-exec this file with the version pinned in Gemfile.lock.
+  # Preserve ARGV across that restart, in particular for check and ready.
+  args = parser.parse(ARGV)
+  command = args.shift || "serve"
+  path = args.shift
+  allowed = { "new" => %i[slug date], "list" => [:json], "serve" => [:port], "check" => [], "ready" => [] }
+  abort parser.to_s if !allowed.key?(command) || !(options.keys - allowed[command]).empty? || !args.empty?
+  abort parser.to_s if (%w[new ready].include?(command) && !path) || (command == "list" && path)
+  case command
+  when "new"
+    puts Blog::Posts.create(path, **options)[:path]
+  when "list"
+    posts = Blog::Posts.list
+    if options[:json]
+      puts JSON.pretty_generate(posts)
+    else
+      puts "暂无文章。运行 bin/blog new \"标题\" 创建草稿。" if posts.empty?
+      posts.each { |p| puts [p[:path], p[:title], p[:url]].join("\t") }
+    end
+  else
+    require_relative "blog_tools/preview"
+    selected = Blog::Posts.read(path) if path
+    Dir.mktmpdir("blog-") do |dir|
+      preview = Blog::Preview.new(dir)
+      if command == "serve"
+        require_relative "blog_tools/server"
+        Blog::Server.new(preview, options.fetch(:port, 4020)).start(selected)
+      else
+        preview.render(selected, check: true)
+        puts "检查通过 · 仅临时构建 #{selected&.dig(:url) || '/blog/'}"
+        if command == "ready"
+          moved = Blog::Posts.ready(path, selected[:revision])
+          puts "已移到 #{moved[:path]}，仅本地。"
+        end
+      end
+    end
+  end
+rescue OptionParser::ParseError, Blog::Posts::Error, SystemCallError, ArgumentError => e
+  abort e.message
+end
