@@ -1,0 +1,135 @@
+/* Shared typography and color for the homepage and the reading pages. */
+:root {
+  --display: "Didot", "Bodoni 72", "Bodoni MT", "Baskerville", "Times New Roman", serif;
+  --book: Georgia, "Times New Roman", serif;
+  --reading: "Roboto", system-ui, sans-serif;
+  --global-bg-color: #fbf9f5;
+  --global-text-color: #1c1817;
+  --global-text-color-light: #655d57;
+  --global-divider-color: #d4cac0;
+  --global-theme-color: #87213d;
+  --global-hover-color: #a43151;
+  --ember: #ce582a;
+}
+
+html[data-theme="dark"] {
+  --global-bg-color: #101115;
+  --global-text-color: #fff5e6;
+  --global-text-color-light: #c5bdb5;
+  --global-divider-color: #454449;
+  --global-theme-color: #ffac72;
+  --global-hover-color: #ffcc9c;
+  --ember: #ff964a;
+}
+
+body {
+  font-family: var(--reading);
+  font-weight: 400;
+}
+
+#navbar {
+  border: none;
+  opacity: 1;
+  padding: 0;
+  font: 1.25rem var(--book);
+}
+
+#navbar > .container {
+  position: relative;
+  min-height: 3.8rem;
+  max-width: min(81vw, 75rem);
+}
+
+#navbar > .container::after {
+  content: "";
+  position: absolute;
+  inset: auto 15px 0;
+  border-bottom: 1px solid var(--global-divider-color);
+}
+
+#navbar .navbar-nav .nav-link {
+  margin-right: 1rem;
+  padding-block: 0.5rem;
+}
+
+#navbar .navbar-nav .nav-item.active > .nav-link {
+  font-weight: normal;
+  font-style: italic;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+}
+
+#navbar #light-toggle {
+  color: var(--global-text-color);
+  width: 44px;
+  height: 44px;
+}
+
+footer.sticky-bottom {
+  border-top: none;
+  margin-top: 0;
+  padding: 1.5rem 0;
+  font: 0.95rem/1.6 var(--book);
+  color: var(--global-text-color-light);
+}
+
+@media (max-width: 1120px) {
+  #navbar > .container {
+    max-width: min(94vw, 58rem);
+  }
+}
+@media (max-width: 680px) {
+  #navbar > .container {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 575px) {
+  #navbar > .container {
+    padding-inline: 15px;
+    min-height: 3.25rem;
+  }
+  #navbar .navbar-toggler {
+    min-height: 44px;
+    padding: 0 0.35rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.transition,
+  html.transition body,
+  html.transition *,
+  html.transition *::before,
+  html.transition *::after {
+    transition: none !important;
+  }
+}
+
+.blog-empty {
+  padding: 1.5rem 0;
+  color: var(--global-text-color-light);
+}
+
+.publications ol.bibliography li .links button.btn {
+  color: var(--global-text-color);
+  background: transparent;
+  border: 1px solid var(--global-text-color);
+  padding: 0.25rem 1rem;
+  margin-left: 0;
+  cursor: pointer;
+}
+
+.publications ol.bibliography li .links button.btn:hover {
+  color: var(--global-theme-color);
+  border-color: var(--global-theme-color);
+}
+
+.publications .links button:focus-visible {
+  outline: 2px solid var(--global-theme-color);
+  outline-offset: 3px;
+}
+
+.publications div.bibtex[hidden] {
+  display: none !important;
+}
